@@ -1,315 +1,221 @@
-const fs = require("fs-extra");
-const path = require("path");
+const { findUid } = global.utils;
+const moment = require("moment-timezone");
 
-const BAN_FILE = path.join(__dirname, "bannedUsers.json");
+module.exports = {
+	config: {
+		name: "ban",
+		version: "2.4",
+		author: "NTKhang",
+		countDown: 5,
+		role: 1,
+		description: {
+			vi: "Cấm thành viên khỏi box chat",
+			en: "Ban user from box chat"
+		},
+		category: "box chat",
+		guide: {
+			vi: "   {pn} [@tag|uid|link fb|reply] [<lý do cấm>|để trống nếu không có lý do]: Cấm thành viên khỏi box chat"
+				+ "\n   {pn} check: Kiểm tra thành viên bị cấm và kick thành viên đó ra khỏi box chat"
+				+ "\n   {pn} unban [@tag|uid|link fb|reply]: Bỏ cấm thành viên khỏi box chat"
+				+ "\n   {pn} list: Xem danh sách thành viên bị cấm",
+			en: "   {pn} [@tag|uid|fb link|reply] [<reason>|leave blank if no reason]: Ban user from box chat"
+				+ "\n   {pn} check: Check banned members and kick them out of the box chat"
+				+ "\n   {pn} unban [@tag|uid|fb link|reply]: Unban user from box chat"
+				+ "\n   {pn} list: View the list of banned members"
+		}
+	},
 
-// =========================
-// 📋 ব্যাকআপ সিস্টেম
-// =========================
-if (fs.existsSync(BAN_FILE)) {
-  const backupFile = path.join(__dirname, "bannedUsers_backup.json");
-  if (!fs.existsSync(backupFile)) {
-    try {
-      fs.copySync(BAN_FILE, backupFile);
-      console.log("💾 ব্যাকআপ সংরক্ষিত: bannedUsers_backup.json");
-    } catch (err) {
-      console.error("❌ ব্যাকআপ ব্যর্থ:", err.message);
-    }
-  }
-}
+	langs: {
+		vi: {
+			notFoundTarget: "⚠️ | Vui lòng tag người cần cấm hoặc nhập uid hoặc link fb hoặc phản hồi tin nhắn của người cần cấm",
+			notFoundTargetUnban: "⚠️ | Vui lòng tag người cần bỏ cấm hoặc nhập uid hoặc link fb hoặc phản hồi tin nhắn của người cần bỏ cấm",
+			userNotBanned: "⚠️ | Người mang id %1 không bị cấm khỏi box chat này",
+			unbannedSuccess: "✅ | Đã bỏ cấm %1 khỏi box chat!",
+			cantSelfBan: "⚠️ | Bạn không thể tự cấm chính mình!",
+			cantBanAdmin: "❌ | Bạn không thể cấm quản trị viên!",
+			existedBan: "❌ | Người này đã bị cấm từ trước!",
+			noReason: "Không có lý do",
+			bannedSuccess: "✅ | Đã cấm %1 khỏi box chat!",
+			needAdmin: "⚠️ | Bot cần quyền quản trị viên để kick thành viên bị cấm",
+			noName: "Người dùng facebook",
+			noData: "📑 | Không có thành viên nào bị cấm trong box chat này",
+			listBanned: "📑 | Danh sách thành viên bị cấm trong box chat này (trang %1/%2)",
+			content: "%1/ %2 (%3)\nLý do: %4\nThời gian cấm: %5\n\n",
+			needAdminToKick: "⚠️ | Thành viên %1 (%2) bị cấm khỏi box chat, nhưng bot không có quyền quản trị viên để kick thành viên này, vui lòng cấp quyền quản trị viên cho bot để kick thành viên này",
+			bannedKick: "⚠️ | %1 đã bị cấm khỏi box chat từ trước!\nUID: %2\nLý do: %3\nThời gian cấm: %4\n\nBot đã tự động kick thành viên này"
+		},
+		en: {
+			notFoundTarget: "⚠️ | Please tag the person to ban or enter uid or fb link or reply to the message of the person to ban",
+			notFoundTargetUnban: "⚠️ | Please tag the person to unban or enter uid or fb link or reply to the message of the person to unban",
+			userNotBanned: "⚠️ | The person with id %1 is not banned from this box chat",
+			unbannedSuccess: "✅ | Unbanned %1 from box chat!",
+			cantSelfBan: "⚠️ | You can't ban yourself!",
+			cantBanAdmin: "❌ | You can't ban the administrator!",
+			existedBan: "❌ | This person has been banned before!",
+			noReason: "No reason",
+			bannedSuccess: "✅ | Banned %1 from box chat!",
+			needAdmin: "⚠️ | Bot needs administrator permission to kick banned members",
+			noName: "Facebook user",
+			noData: "📑 | There are no banned members in this box chat",
+			listBanned: "📑 | List of banned members in this box chat (page %1/%2)",
+			content: "%1/ %2 (%3)\nReason: %4\nBan time: %5\n\n",
+			needAdminToKick: "⚠️ | Member %1 (%2) has been banned from box chat, but the bot does not have administrator permission to kick this member, please grant administrator permission to the bot to kick this member",
+			bannedKick: "⚠️ | %1 has been banned from box chat before!\nUID: %2\nReason: %3\nBan time: %4\n\nBot has automatically kicked this member"
+		}
+	},
 
-// =========================
-// GLOBAL DATA INIT
-// =========================
-if (!global.data) global.data = {};
-if (!global.data.userBanned) global.data.userBanned = new Map();
+	onStart: async function ({ message, event, args, threadsData, getLang, usersData, api }) {
+		const { members, adminIDs } = await threadsData.get(event.threadID);
+		const { senderID } = event;
+		let target;
+		let reason;
 
-// =========================
-// LOAD BAN DATA
-// =========================
-function loadBan() {
-  try {
-    if (!fs.existsSync(BAN_FILE)) {
-      fs.writeFileSync(BAN_FILE, JSON.stringify({}, null, 2));
-      console.log("📄 নতুন ব্যান ফাইল তৈরি করা হয়েছে");
-      return;
-    }
+		const dataBanned = await threadsData.get(event.threadID, 'data.banned_ban', []);
 
-    const data = JSON.parse(fs.readFileSync(BAN_FILE, "utf8"));
-    
-    global.data.userBanned.clear();
-    for (let id in data) {
-      global.data.userBanned.set(id, data[id]);
-    }
+		if (args[0] == 'unban') {
+			if (!isNaN(args[1]))
+				target = args[1];
+			else if (args[1]?.startsWith('https'))
+				target = await findUid(args[1]);
+			else if (Object.keys(event.mentions || {}).length)
+				target = Object.keys(event.mentions)[0];
+			else if (event.messageReply?.senderID)
+				target = event.messageReply.senderID;
+			else
+				return api.sendMessage(getLang('notFoundTargetUnban'), event.threadID, event.messageID);
 
-    console.log(`✅ ব্যান ডেটা লোড হয়েছে: ${global.data.userBanned.size} জন`);
-  } catch (error) {
-    console.error("❌ ব্যান ফাইল লোডে ত্রুটি:", error);
-    fs.writeFileSync(BAN_FILE, JSON.stringify({}, null, 2));
-  }
-}
+			const index = dataBanned.findIndex(item => item.id == target);
+			if (index == -1)
+				return api.sendMessage(getLang('userNotBanned', target), event.threadID, event.messageID);
 
-// =========================
-// SAVE BAN DATA
-// =========================
-function saveBan() {
-  try {
-    const obj = Object.fromEntries(global.data.userBanned);
-    fs.writeFileSync(BAN_FILE, JSON.stringify(obj, null, 2));
-    console.log(`💾 ব্যান ডেটা সেভ করা হয়েছে: ${Object.keys(obj).length} জন`);
-  } catch (error) {
-    console.error("❌ ব্যান ডেটা সেভে ত্রুটি:", error);
-  }
-}
+			dataBanned.splice(index, 1);
+			await threadsData.set(event.threadID, dataBanned, 'data.banned_ban');
+			const userName = members[target]?.name || await usersData.getName(target) || getLang('noName');
 
-// =========================
-// INITIAL LOAD
-// =========================
-loadBan();
+			return api.sendMessage(getLang('unbannedSuccess', userName), event.threadID, event.messageID);
+		}
+		else if (args[0] == "check") {
+			if (!dataBanned.length)
+				return;
+			for (const user of dataBanned) {
+				if (event.participantIDs.includes(user.id))
+					api.removeUserFromGroup(user.id, event.threadID);
+			}
+		}
 
-// =========================
-// CONFIG
-// =========================
-module.exports.config = {
-  name: "ban",
-  version: "4.1.0",
-  hasPermssion: 2,
-  credits: "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐",
-  description: "Mirai Stable Ban System with Persistent Storage",
-  commandCategory: "group",
-  cooldowns: 3
-};
+		if (event.messageReply?.senderID) {
+			target = event.messageReply.senderID;
+			reason = args.join(' ');
+		}
+		else if (Object.keys(event.mentions || {}).length) {
+			target = Object.keys(event.mentions)[0];
+			reason = args.join(' ').replace(event.mentions[target], '');
+		}
+		else if (!isNaN(args[0])) {
+			target = args[0];
+			reason = args.slice(1).join(' ');
+		}
+		else if (args[0]?.startsWith('https')) {
+			target = await findUid(args[0]);
+			reason = args.slice(1).join(' ');
+		}
+		else if (args[0] == 'list') {
+			if (!dataBanned.length)
+				return message.reply(getLang('noData'));
+			const limit = 20;
+			const page = parseInt(args[1] || 1) || 1;
+			const start = (page - 1) * limit;
+			const end = page * limit;
+			const data = dataBanned.slice(start, end);
+			let msg = '';
+			let count = 0;
+			for (const user of data) {
+				count++;
+				const name = members[user.id]?.name || await usersData.getName(user.id) || getLang('noName');
+				const time = user.time;
+				msg += getLang('content', start + count, name, user.id, user.reason, time);
+			}
+			return message.reply(getLang('listBanned', page, Math.ceil(dataBanned.length / limit)) + '\n\n' + msg);
+		}
 
-// =========================
-// HANDLE EVENT (অটো ব্লক)
-// =========================
-module.exports.handleEvent = async ({ event, api }) => {
-  const { senderID, threadID } = event;
+		if (!target)
+			return message.reply(getLang('notFoundTarget'));
+		if (target == senderID)
+			return message.reply(getLang('cantSelfBan'));
+		if (adminIDs.includes(target))
+			return message.reply(getLang('cantBanAdmin'));
 
-  const banData = global.data.userBanned.get(senderID);
-  if (!banData) return;
+		const banned = dataBanned.find(item => item.id == target);
+		if (banned)
+			return message.reply(getLang('existedBan'));
 
-  // ইউজারের নাম বের করুন
-  let userName = banData.userName || "অজানা";
-  try {
-    const userInfo = await api.getUserInfo(senderID);
-    if (userInfo && userInfo[senderID]) {
-      userName = userInfo[senderID].name || banData.userName || "অজানা";
-    }
-  } catch (error) {
-    console.error("ইউজারের নাম বের করতে সমস্যা:", error);
-  }
+		const name = members[target]?.name || (await usersData.getName(target)) || getLang('noName');
+		const time = moment().tz(global.GoatBot.config.timeZone).format('HH:mm:ss DD/MM/YYYY');
+		const data = {
+			id: target,
+			time,
+			reason: reason || getLang('noReason')
+		};
 
-  return api.sendMessage(
-    `⛔ ${userName}, আপনি ব্যান করা আছেন!\n📝 কারণ: ${banData.reason}\n👮 ব্যান করেছেন: ${banData.byName || "অজানা"}\n♾️ স্থায়ী ব্যান`,
-    threadID
-  );
-};
+		dataBanned.push(data);
+		await threadsData.set(event.threadID, dataBanned, 'data.banned_ban');
+		message.reply(getLang('bannedSuccess', name), () => {
+			if (members.some(item => item.userID == target)) {
+				if (adminIDs.includes(api.getCurrentUserID())) {
+					if (event.participantIDs.includes(target))
+						api.removeUserFromGroup(target, event.threadID);
+				}
+				else {
+					message.send(getLang('needAdmin'), (err, info) => {
+						global.GoatBot.onEvent.push({
+							messageID: info.messageID,
+							onStart: ({ event }) => {
+								if (event.logMessageType === "log:thread-admins" && event.logMessageData.ADMIN_EVENT == "add_admin") {
+									const { TARGET_ID } = event.logMessageData;
+									if (TARGET_ID == api.getCurrentUserID()) {
+										api.removeUserFromGroup(target, event.threadID, () => global.GoatBot.onEvent = global.GoatBot.onEvent.filter(item => item.messageID != info.messageID));
+									}
+								}
+							}
+						});
+					});
+				}
+			}
+		});
+	},
 
-// =========================
-// COMMAND
-// =========================
-module.exports.run = async ({ event, api, args }) => {
-  const { threadID, messageID, messageReply, mentions } = event;
-  const fullMsg = event.body || "";
-  const cmd = fullMsg.split(" ")[0].toLowerCase();
+	onEvent: async function ({ event, api, threadsData, getLang, message }) {
+		if (event.logMessageType == "log:subscribe") {
+			const { threadID } = event;
+			const dataBanned = await threadsData.get(threadID, 'data.banned_ban', []);
+			const usersAdded = event.logMessageData.addedParticipants;
 
-  // =========================
-  // টার্গেট আইডি বের করুন
-  // =========================
-  let targetID = null;
-  let startIdx = 1;
-
-  // ১. রিপ্লাই চেক
-  if (messageReply) {
-    targetID = messageReply.senderID;
-    startIdx = 1;
-  } 
-  // ২. মেনশন চেক
-  else if (Object.keys(mentions || {}).length > 0) {
-    targetID = Object.keys(mentions)[0];
-    startIdx = 1;
-  } 
-  // ৩. আর্গুমেন্ট থেকে UID বের করুন
-  else if (args.length > 0) {
-    // চেক করুন args[0] টাইম কিনা (এখন টাইম চেক করব না)
-    if (/^(\d+)([mhd])$/.test(args[0])) {
-      // টাইম প্যারামিটার এড়িয়ে যান
-      if (args.length > 1) {
-        targetID = args[1]; // UID হিসেবে ধরুন
-        startIdx = 3; // UID, টাইম, কারণ
-      } else {
-        return api.sendMessage(
-          "⚠️ দয়া করে UID দিন অথবা @মেনশন করুন\n\n" +
-          "উদাহরণ:\n" +
-          "➜ /ban @user স্প্যাম\n" +
-          "➜ /ban 123456789 স্প্যাম\n" +
-          "➜ রিপ্লাই করে /ban কারণ",
-          threadID,
-          messageID
-        );
-      }
-    } else {
-      targetID = args[0];
-      startIdx = 1;
-    }
-  }
-
-  if (!targetID) {
-    return api.sendMessage(
-      "⚠️ দয়া করে UID দিন / রিপ্লাই দিন / মেনশন করুন",
-      threadID,
-      messageID
-    );
-  }
-
-  if (!/^\d+$/.test(targetID)) {
-    return api.sendMessage("❌ সঠিক UID দিন (শুধু সংখ্যা)!", threadID, messageID);
-  }
-
-  // =========================
-  // BAN
-  // =========================
-  if (cmd === "ban" || cmd === "/ban") {
-    // আগে থেকেই ব্যান কিনা চেক
-    if (global.data.userBanned.has(targetID)) {
-      const existing = global.data.userBanned.get(targetID);
-      
-      return api.sendMessage(
-        `⚠️ ইতিমধ্যেই ব্যান করা!\n📝 কারণ: ${existing.reason}\n♾️ স্থায়ী ব্যান`,
-        threadID,
-        messageID
-      );
-    }
-
-    // ইউজারের নাম বের করুন
-    let userName = "অজানা";
-    try {
-      const userInfo = await api.getUserInfo(targetID);
-      if (userInfo && userInfo[targetID]) {
-        userName = userInfo[targetID].name || "অজানা";
-      }
-    } catch (error) {
-      console.error("ইউজারের নাম বের করতে সমস্যা:", error);
-    }
-
-    // কারণ পার্স (টাইম প্যারামিটার এড়িয়ে যান)
-    let reason = "";
-    
-    // চেক করুন args[startIdx] টাইম কিনা
-    if (args[startIdx] && /^(\d+)([mhd])$/.test(args[startIdx])) {
-      // টাইম প্যারামিটার উপেক্ষা করুন
-      reason = args.slice(startIdx + 1).join(" ") || "কারণ উল্লেখ নেই";
-    } else {
-      reason = args.slice(startIdx).join(" ") || "কারণ উল্লেখ নেই";
-    }
-
-    // ব্যান ডেটা সেভ (নাম সহ)
-    const banInfo = {
-      reason: reason,
-      by: event.senderID,
-      byName: "অজানা",
-      time: Date.now(),
-      userName: userName
-    };
-
-    // ব্যান কার নাম বের করুন
-    try {
-      const byUserInfo = await api.getUserInfo(event.senderID);
-      if (byUserInfo && byUserInfo[event.senderID]) {
-        banInfo.byName = byUserInfo[event.senderID].name || "অজানা";
-      }
-    } catch (error) {
-      console.error("ব্যান কার নাম বের করতে সমস্যা:", error);
-    }
-
-    global.data.userBanned.set(targetID, banInfo);
-    saveBan();
-
-    // রেসপন্স (নাম সহ)
-    return api.sendMessage(
-`╔═══════BAN═════════╗
-👤 ইউজার: ${userName}
-🆔 UID: ${targetID}
-📝 কারণ: ${reason}
-♾️ স্থায়ী ব্যান
-👮 ব্যান করেছেন: ${banInfo.byName}
-╚════════════════════╝`,
-      threadID,
-      messageID
-    );
-  }
-
-  // =========================
-  // UNBAN
-  // =========================
-  if (cmd === "unban" || cmd === "/unban") {
-    if (!global.data.userBanned.has(targetID)) {
-      return api.sendMessage("⚠️ এই ইউজার ব্যান করা নেই", threadID, messageID);
-    }
-
-    const banInfo = global.data.userBanned.get(targetID);
-    
-    // ইউজারের নাম বের করুন
-    let userName = banInfo.userName || "অজানা";
-    try {
-      const userInfo = await api.getUserInfo(targetID);
-      if (userInfo && userInfo[targetID]) {
-        userName = userInfo[targetID].name || banInfo.userName || "অজানা";
-      }
-    } catch (error) {
-      console.error("ইউজারের নাম বের করতে সমস্যা:", error);
-    }
-    
-    global.data.userBanned.delete(targetID);
-    saveBan();
-
-    return api.sendMessage(
-`🟢 UNBAN সফল
-
-👤 ইউজার: ${userName}
-🆔 UID: ${targetID}
-📝 পূর্ববর্তী কারণ: ${banInfo.reason}
-♾️ স্থায়ী ব্যান ছিল
-👮 ব্যান করেছিলেন: ${banInfo.byName || "অজানা"}
-✅ এখন আনব্যান করা হয়েছে`,
-      threadID,
-      messageID
-    );
-  }
-
-  // =========================
-  // BANLIST
-  // =========================
-  if (cmd === "banlist" || cmd === "/banlist") {
-    const bannedUsers = Array.from(global.data.userBanned.entries());
-    
-    if (bannedUsers.length === 0) {
-      return api.sendMessage("📋 কোনো ব্যান করা ইউজার নেই", threadID, messageID);
-    }
-
-    let listMessage = "╔════BAN LIST ════╗\n";
-    
-    for (const [id, data] of bannedUsers) {
-      // ইউজারের নাম বের করুন
-      let userName = data.userName || "অজানা";
-      try {
-        const userInfo = await api.getUserInfo(id);
-        if (userInfo && userInfo[id]) {
-          userName = userInfo[id].name || data.userName || "অজানা";
-        }
-      } catch (error) {
-        console.error("ইউজারের নাম বের করতে সমস্যা:", error);
-      }
-      
-      listMessage += `\n👤 ${userName}\n`;
-      listMessage += `   🆔 ${id}\n`;
-      listMessage += `   📝 ${data.reason}\n`;
-      listMessage += `   ♾️ স্থায়ী\n`;
-      listMessage += `   👮 ${data.byName || "অজানা"}\n`;
-    }
-    listMessage += "╚═════════════════════╝";
-
-    return api.sendMessage(listMessage, threadID, messageID);
-  }
+			for (const user of usersAdded) {
+				const { userFbId, fullName } = user;
+				const banned = dataBanned.find(item => item.id == userFbId);
+				if (banned) {
+					const reason = banned.reason || getLang('noReason');
+					const time = banned.time;
+					return api.removeUserFromGroup(userFbId, threadID, err => {
+						if (err)
+							return message.send(getLang('needAdminToKick', fullName, userFbId), (err, info) => {
+								global.GoatBot.onEvent.push({
+									messageID: info.messageID,
+									onStart: ({ event }) => {
+										if (event.logMessageType === "log:thread-admins" && event.logMessageData.ADMIN_EVENT == "add_admin") {
+											const { TARGET_ID } = event.logMessageData;
+											if (TARGET_ID == api.getCurrentUserID()) {
+												api.removeUserFromGroup(userFbId, event.threadID, () => global.GoatBot.onEvent = global.GoatBot.onEvent.filter(item => item.messageID != info.messageID));
+											}
+										}
+									}
+								});
+							});
+						else
+							message.send(getLang('bannedKick', fullName, userFbId, reason, time));
+					});
+				}
+			}
+		}
+	}
 };
