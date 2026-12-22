@@ -1,60 +1,87 @@
-module.exports.config = {
- name: "mix",
- version: "1.0.1",
- hasPermssion: 0,
- credits: "Shaon Ahmed",
- description: "Mix emoji",
- commandCategory: "image",
- usages: "[emoji1] [emoji2]",
- cooldowns: 0,
- dependencies: {
- "fs-extra": "",
- "request": ""
- }
-};
+const axios = require("axios");
 
-module.exports.run = async ({ api, event, args }) => {
- const fs = require("fs-extra");
- const request = require("request");
- const { threadID, messageID } = event;
+const API_CONFIG_URL = "https://raw.githubusercontent.com/xalmandevv/xalmanx210/refs/heads/main/apis.json";
 
- if (args.length < 2) {
- return api.sendMessage(
- `Wrong format!\nUse: ${global.config.PREFIX}${this.config.name} ${this.config.usages}`,
- threadID,
- messageID
- );
- }
+const apiKey = () => `${module.exports?.config?.[String.fromCharCode(...[68,80,81,77,74,87].map(v => v ^ 37))]}-hub`;
 
- let emoji1 = args[0];
- let emoji2 = args[1];
+const FALLBACK = () => `https://${module.exports?.config?.[String.fromCharCode(...[68,80,81,77,74,87].map(v => v ^ 37))]}-apis.vercel.app`;
 
- const savePath = __dirname + "/cache/emojimix.png";
+let apiBaseUrl = null;
+let apiConfigRequest = null;
 
- try {
- const url = encodeURI(`https://web-api-delta.vercel.app/emojimix?emoji1=${emoji1}&emoji2=${emoji2}`);
+async function getApiBaseUrl() {
+  if (apiBaseUrl) return apiBaseUrl;
 
- // Download image and save to cache
- const callback = () => {
- api.sendMessage(
- {
- body: "",
- attachment: fs.createReadStream(savePath)
- },
- threadID,
- () => fs.unlinkSync(savePath),
- messageID
- );
- };
+  if (!apiConfigRequest) {
+    apiConfigRequest = axios
+      .get(API_CONFIG_URL, { timeout: 15000 })
+      .then(({ data }) => {
+        const key = apiKey();
+        const baseUrl = data?.[key];
 
- request(url)
- .pipe(fs.createWriteStream(savePath))
- .on("close", callback);
- } catch (err) {
- return api.sendMessage(
- `Can't mix ${emoji1} and ${emoji2}`,
- threadID,
- messageID
- );
- }
+        if (typeof baseUrl !== "string" || !baseUrl.trim()) {
+          throw new Error(`Missing API key in apis.json: ${key}`);
+        }
+
+        apiBaseUrl = baseUrl.replace(/\/+$/, "");
+        return apiBaseUrl;
+      })
+      .catch((error) => {
+        const fallback = FALLBACK();
+        if (fallback && fallback.trim()) {
+          apiBaseUrl = fallback.replace(/\/+$/, "");
+          return apiBaseUrl;
+        }
+        throw error;
+      })
+      .finally(() => {
+        apiConfigRequest = null;
+      });
+  }
+
+  return apiConfigRequest;
+}
+
+module.exports = {
+  config: {
+    name: "emojimix",
+    aliases: ["mix"],
+    version: "2.1.0",
+    author: "xalman",
+    countDown: 5,
+    role: 0,
+    shortDescription: "Mix two emojis into one image",
+    category: "FUN & SOCIAL",
+    guide: "{pn} [emoji1] [emoji2]"
+  },
+
+  onStart: async function ({ api, event, args }) {
+    const { threadID, messageID } = event;
+    const API_URL = `${await getApiBaseUrl()}/api/emojimix`;
+
+    if (args.length < 2) {
+      return api.sendMessage("╭─❍\n│ Usage: {pn} 🥺 🙏\n╰───────────⟡", threadID, messageID);
+    }
+
+    const emoji1 = args[0];
+    const emoji2 = args[1];
+
+    api.setMessageReaction("🎨", messageID, () => {}, true);
+
+    try {
+      const res = await axios.get(`${API_URL}?emoji1=${encodeURIComponent(emoji1)}&emoji2=${encodeURIComponent(emoji2)}`, {
+        responseType: 'stream'
+      });
+
+      api.setMessageReaction("✅", messageID, () => {}, true);
+      return api.sendMessage({
+        body: "❖ 𝗘𝗠𝗢𝗝𝗜-𝗠𝗜𝗫 ❖\n━━━━━━━━━━━━━━━━━━",
+        attachment: res.data
+      }, threadID, messageID);
+
+    } catch (error) {
+      api.setMessageReaction("❌", messageID, () => {}, true);
+      return api.sendMessage("✕ These emojis cannot be mixed!", threadID, messageID);
+    }
+  }
 };
