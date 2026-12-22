@@ -1,182 +1,94 @@
-const chalk = require('chalk');
+const axios = require("axios");
+const fs = require("fs-extra");
+const request = require("request");
 
-module.exports.config = {
-  name: "join",
-  version: "4.0.0",
-  hasPermssion: 2,
-  credits: "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐",
-  description: "Join one or all bot groups (with member count) or add another user by UID/reply",
-  commandCategory: "system",
-  usages: "[uid | reply a message]",
-  cooldowns: 5
-};
+module.exports = {
+	config: {
+		name: "join",
+		version: "2.0",
+		author: "Kshitiz",
+		countDown: 5,
+		role: 3,
+		shortDescription: "Join the group that bot is in",
+		longDescription: "",
+		category: "owner",
+		guide: {
+			en: "{p}{n}",
+		},
+	},
 
-const CREDIT = "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐";
-const TOP = "╔═════════════════════╗";
-const BOT = "╚═════════════════════╝";
-const DIV = "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈";
+	onStart: async function ({ api, event }) {
+		try {
+			const groupList = await api.getThreadList(10, null, ['INBOX']);
 
-const box = (title) => `${TOP}\n   ${title}\n${BOT}`;
-const footer = () => `${DIV}\n👑 𝗖𝗿𝗲𝗱𝗶𝘁 ➜ ${CREDIT}`;
+			const filteredList = groupList.filter(group => group.threadName !== null);
 
-module.exports.onLoad = () => {
-  console.log(chalk.bold.hex("#00c300")(" JOIN COMMAND LOADED SUCCESSFULLY ✅"));
-};
+			if (filteredList.length === 0) {
+				api.sendMessage('No group chats found.', event.threadID);
+			} else {
+				const formattedList = filteredList.map((group, index) =>
+					`│${index + 1}. ${group.threadName}\n│𝐓𝐈𝐃: ${group.threadID}\n│𝐓𝐨𝐭𝐚𝐥 𝐦𝐞𝐦𝐛𝐞𝐫𝐬: ${group.participantIDs.length}\n│`
+				);
+				const message = `╭─╮\n│𝐋𝐢𝐬𝐭 𝐨𝐟 𝐠𝐫𝐨𝐮𝐩 𝐜𝐡𝐚𝐭𝐬:\n${formattedList.map(line => `${line}`).join("\n")}\n╰───────────ꔪ\n𝐌𝐚𝐱𝐢𝐦𝐮𝐦 𝐌𝐞𝐦𝐛𝐞𝐫𝐬 = 250\n\nReply to this message with the number of the group you want to join...`;
 
-module.exports.handleReply = async function ({ api, event, handleReply, Threads }) {
-  const { threadID, messageID, senderID, body } = event;
-  const { ID, author, targetID } = handleReply;
+				const sentMessage = await api.sendMessage(message, event.threadID);
+				global.GoatBot.onReply.set(sentMessage.messageID, {
+					commandName: 'join',
+					messageID: sentMessage.messageID,
+					author: event.senderID,
+				});
+			}
+		} catch (error) {
+			console.error("Error listing group chats", error);
+		}
+	},
 
-  // শুধু যে কমান্ড চালিয়েছে সেই রিপ্লাই দিতে পারবে
-  if (author && author != senderID) return;
+	onReply: async function ({ api, event, Reply, args }) {
+		const { author, commandName } = Reply;
 
-  if (!body) {
-    return api.sendMessage(
-      `${box("⚠️ 𝗜𝗡𝗩𝗔𝗟𝗜𝗗 𝗜𝗡𝗣𝗨𝗧")}\n\n❗ নাম্বার দিন (যেমন: 1 2 3) অথবা "add all" লিখুন।\n\n${footer()}`,
-      threadID,
-      messageID
-    );
-  }
+		if (event.senderID !== author) {
+			return;
+		}
 
-  const input = body.trim().toLowerCase();
-  let selectedIndexes = [];
+		const groupIndex = parseInt(args[0], 10);
 
-  if (input === "add all") {
-    selectedIndexes = ID.map((_, index) => index);
-  } else {
-    selectedIndexes = body
-      .split(/\s+/)
-      .map(x => parseInt(x.trim()) - 1)
-      .filter(i => !isNaN(i) && i >= 0 && i < ID.length);
+		if (isNaN(groupIndex) || groupIndex <= 0) {
+			api.sendMessage('Invalid input.\nPlease provide a valid number.', event.threadID, event.messageID);
+			return;
+		}
 
-    if (selectedIndexes.length === 0) {
-      return api.sendMessage(
-        `${box("❌ 𝗪𝗥𝗢𝗡𝗚 𝗜𝗡𝗣𝗨𝗧")}\n\n⭕ ভুল ইনপুট!\n👉 নাম্বার (1 2 3) অথবা 'add all' ব্যবহার করুন।\n\n${footer()}`,
-        threadID,
-        messageID
-      );
-    }
-  }
+		try {
+			const groupList = await api.getThreadList(10, null, ['INBOX']);
+			const filteredList = groupList.filter(group => group.threadName !== null);
 
-  const userToAdd = targetID || senderID;
-  let added = 0, skipped = 0, failed = 0;
+			if (groupIndex > filteredList.length) {
+				api.sendMessage('Invalid group number.\nPlease choose a number within the range.', event.threadID, event.messageID);
+				return;
+			}
 
-  for (const i of selectedIndexes) {
-    try {
-      const threadIDToJoin = ID[i];
-      const threadInfo = await Threads.getInfo(threadIDToJoin);
-      const { participantIDs, approvalMode, adminIDs } = threadInfo;
-      const name = threadInfo.threadName || "Unnamed Group";
+			const selectedGroup = filteredList[groupIndex - 1];
+			const groupID = selectedGroup.threadID;
 
-      if (participantIDs.includes(userToAdd)) {
-        skipped++;
-        continue;
-      }
+			// Check if the user is already in the group
+			const memberList = await api.getThreadInfo(groupID);
+			if (memberList.participantIDs.includes(event.senderID)) {
+				api.sendMessage(`Can't add you, you are already in the group chat: \n${selectedGroup.threadName}`, event.threadID, event.messageID);
+				return;
+			}
 
-      await api.addUserToGroup(userToAdd, threadIDToJoin);
+			// Check if group is full
+			if (memberList.participantIDs.length >= 250) {
+				api.sendMessage(`Can't add you, the group chat is full: \n${selectedGroup.threadName}`, event.threadID, event.messageID);
+				return;
+			}
 
-      if (approvalMode && !adminIDs.some(ad => ad.id == api.getCurrentUserID())) {
-        api.sendMessage(
-          `⏳ 𝗣𝗘𝗡𝗗𝗜𝗡𝗚 𝗔𝗣𝗣𝗥𝗢𝗩𝗔𝗟\n${DIV}\n📨 গ্রুপ: ${name}\n👤 ইউজার: ${userToAdd}\n📌 অ্যাডমিন অ্যাপ্রুভালের অপেক্ষায়।`,
-          threadID
-        );
-      } else {
-        api.sendMessage(
-          `🎉 𝗦𝗨𝗖𝗖𝗘𝗦𝗦𝗙𝗨𝗟𝗟𝗬 𝗔𝗗𝗗𝗘𝗗\n${DIV}\n🏷️ গ্রুপ: ${name}\n👤 ইউজার: ${userToAdd}\n✅ সফলভাবে অ্যাড হয়েছে।`,
-          threadID
-        );
-      }
-
-      added++;
-    } catch (err) {
-      failed++;
-      api.sendMessage(
-        `❌ 𝗙𝗔𝗜𝗟𝗘𝗗\n${DIV}\n⚠️ গ্রুপ #${i + 1} এ অ্যাড করা যায়নি।\n📛 কারণ: ${err.message}`,
-        threadID
-      );
-    }
-  }
-
-  const report =
-    `${box("📊 𝗝𝗢𝗜𝗡 𝗥𝗘𝗣𝗢𝗥𝗧")}\n\n` +
-    `👤 Target       ➜ ${userToAdd}\n` +
-    `${DIV}\n` +
-    `✅ Added        ➜ ${added}\n` +
-    `⏩ Already in  ➜ ${skipped}\n` +
-    `❌ Failed        ➜ ${failed}\n\n` +
-    `${footer()}`;
-
-  return api.sendMessage(report, threadID);
-};
-
-module.exports.run = async function ({ api, event, args, Threads }) {
-  const { threadID, messageID, senderID } = event;
-
-  // টার্গেট ইউজার: রিপ্লাই করা মেসেজের সেন্ডার, অথবা UID, না হলে নিজে
-  let targetID = senderID;
-  const botID = api.getCurrentUserID();
-  if (event.messageReply && event.messageReply.senderID && event.messageReply.senderID != botID) {
-    targetID = event.messageReply.senderID;
-  } else if (args && args[0] && /^\d{5,}$/.test(args[0])) {
-    targetID = args[0];
-  }
-
-  const allThreads = await Threads.getAll();
-  const ID = [];
-
-  let msg = `${box("🔰 𝗝𝗢𝗜𝗡 𝗕𝗢𝗫 𝗟𝗜𝗦𝗧 🔰")}\n\n`;
-  msg += targetID == senderID
-    ? `👤 টার্গেট ➜ আপনি\n`
-    : `👤 টার্গেট ➜ ${targetID}\n`;
-  msg += `📦 মোট গ্রুপ ➜ ${allThreads.length}\n${DIV}\n`;
-
-  // Threads.getAll() এ মেম্বার লিস্ট থাকে না, তাই লাইভ ইনফো এনে কাউন্ট করা হচ্ছে
-  const getMemberCount = async (t) => {
-    try {
-      const live = await api.getThreadInfo(t.threadID);
-      if (live && Array.isArray(live.participantIDs)) return live.participantIDs.length;
-    } catch (e) {}
-    try {
-      const saved = await Threads.getInfo(t.threadID);
-      if (saved && Array.isArray(saved.participantIDs)) return saved.participantIDs.length;
-    } catch (e) {}
-    const cached = t.threadInfo || {};
-    if (Array.isArray(cached.participantIDs)) return cached.participantIDs.length;
-    return "N/A";
-  };
-
-  const counts = await Promise.all(allThreads.map(getMemberCount));
-
-  allThreads.forEach((t, i) => {
-    const info = t.threadInfo || {};
-    const name = info.threadName || "Unnamed Group";
-    msg += `\n【${i + 1}】 ${name}\n      👥 মেম্বার: ${counts[i]}\n`;
-    ID.push(t.threadID);
-  });
-
-  msg +=
-    `\n${DIV}\n` +
-    `✏️ রিপ্লাই করুন:\n` +
-    `  ➤ নাম্বার দিয়ে (যেমন: 1 3 5)\n` +
-    `  ➤ অথবা লিখুন: add all\n\n` +
-    `💡 অন্য কাউকে অ্যাড করতে:\n` +
-    `  ➤ join <uid>  অথবা কারো মেসেজে রিপ্লাই দিয়ে join\n` +
-    `${footer()}`;
-
-  return api.sendMessage(
-    msg,
-    threadID,
-    (err, info) => {
-      if (!err) {
-        global.client.handleReply.push({
-          name: module.exports.config.name,
-          author: senderID,
-          messageID: info.messageID,
-          ID,
-          targetID
-        });
-      }
-    },
-    messageID
-  );
+			await api.addUserToGroup(event.senderID, groupID);
+			api.sendMessage(`You have joined the group chat: ${selectedGroup.threadName}`, event.threadID, event.messageID);
+		} catch (error) {
+			console.error("Error joining group chat", error);
+			api.sendMessage('An error occurred while joining the group chat.\nPlease try again later.', event.threadID, event.messageID);
+		} finally {
+			global.GoatBot.onReply.delete(event.messageID);
+		}
+	},
 };
