@@ -1,0 +1,141 @@
+const fs = require("fs-extra");
+const Canvas = require("canvas");
+const path = require("path");
+const { getStreamFromURL } = global.utils;
+
+module.exports = {
+  config: {
+    name: "usta",
+    aliases: ["latthi"],
+    version: "1.1",
+    author: "Rakib",
+    countDown: 5,
+    role: 0,
+    shortDescription: "Give a funny kick",
+    category: "fun",
+    guide: "{pn} @mention | reply"
+  },
+
+  onStart: async function ({ message, event, usersData }) {
+
+    let targetID = null;
+
+    if (event.type === "message_reply" && event.messageReply?.senderID) {
+      targetID = event.messageReply.senderID;
+    }
+    else if (event.mentions && Object.keys(event.mentions).length > 0) {
+      targetID = Object.keys(event.mentions)[0];
+    }
+
+    if (!targetID)
+      return message.reply("🦶 কাউকে reply বা mention করো উষ্টা দেওয়ার জন্য!");
+
+    const senderID = event.senderID;
+
+    try {
+
+      const name1 = await usersData.getName(senderID).catch(() => "User1");
+      const name2 = await usersData.getName(targetID).catch(() => "User2");
+
+      // ✅ API Avatar URL
+      const avatarURL1 = `https://rakib-api.vercel.app/api/fb-avatar?uid=${senderID}&apikey=rakib69`;
+      const avatarURL2 = `https://rakib-api.vercel.app/api/fb-avatar?uid=${targetID}&apikey=rakib69`;
+
+      // Background
+      const bgURL =
+        "https://drive.google.com/uc?export=download&id=1PjSRUG7kTXxy0taFUxJqTMYjvf069PeS";
+
+      const bgStream = await getStreamFromURL(bgURL);
+      const bgBuffer = await streamToBuffer(bgStream);
+      const bg = await Canvas.loadImage(bgBuffer);
+
+      const canvas = Canvas.createCanvas(bg.width, bg.height);
+      const ctx = canvas.getContext("2d");
+
+      ctx.drawImage(bg, 0, 0);
+
+      const avatarSize = 150;
+
+      const leftX = 900;
+      const leftY = 160;
+
+      const rightX = 400;
+      const rightY = 130;
+
+      // ✅ Load avatars directly from API
+      const [avatar1, avatar2] = await Promise.all([
+        Canvas.loadImage(avatarURL1),
+        Canvas.loadImage(avatarURL2)
+      ]);
+
+      // 🔵 Circle function
+      function drawCircle(img, x, y, size) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(
+          x + size / 2,
+          y + size / 2,
+          size / 2,
+          0,
+          Math.PI * 2
+        );
+        ctx.clip();
+        ctx.drawImage(img, x, y, size, size);
+        ctx.restore();
+      }
+
+      // Draw avatars
+      drawCircle(avatar1, leftX, leftY, avatarSize);
+      drawCircle(avatar2, rightX, rightY, avatarSize);
+
+      // Temp save
+      const tmpDir = path.join(__dirname, "tmp");
+      await fs.ensureDir(tmpDir);
+
+      const imgPath = path.join(
+        tmpDir,
+        `usta_${senderID}_${targetID}_${Date.now()}.png`
+      );
+
+      await fs.writeFile(imgPath, canvas.toBuffer("image/png"));
+
+      // Random captions
+      const captions = [
+        `🦶 ${name1} জোরে একটা উষ্টা মারলো ${name2} কে!`,
+        `💥 ${name2} খেয়ে ফেললো ${name1} এর legendary উষ্টা!`,
+        `🤣 ${name1} দিলো এমন উষ্টা যে ${name2} উড়ে গেল!`,
+        `🔥 ${name1} vs ${name2} — উষ্টা যুদ্ধ শুরু!`,
+        `😆 ${name2} আজ ${name1} এর উষ্টার শিকার!`,
+        `💢 ${name1} বললো: এইটা নে উষ্টা! ${name2}`
+      ];
+
+      const bodyText =
+        captions[Math.floor(Math.random() * captions.length)];
+
+      await message.reply(
+        {
+          body: bodyText,
+          attachment: fs.createReadStream(imgPath)
+        },
+        () => fs.unlink(imgPath).catch(() => {})
+      );
+
+      canvas.width = canvas.height = 0;
+      global.gc && global.gc();
+
+    } catch (err) {
+      console.error("Usta error:", err);
+      message.reply("⚠️ Usta render failed!");
+    }
+  }
+};
+
+// 🔧 Stream → Buffer
+function streamToBuffer(stream) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    stream.on("data", c => chunks.push(c));
+    stream.on("end", () => resolve(Buffer.concat(chunks)));
+    stream.on("error", reject);
+  });
+        }

@@ -1,83 +1,88 @@
-const CREDIT = "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐";
+async function checkShortCut(nickname, uid, usersData) {
+  try {
+    if (/\{userName\}/gi.test(nickname)) {
+      nickname = nickname.replace(/\{userName\}/gi, await usersData.getName(uid));
+    }
+    if (/\{userID\}/gi.test(nickname)) {
+      nickname = nickname.replace(/\{userID\}/gi, uid);
+    }
+    return nickname;
+  } catch (e) {
+    return nickname;
+  }
+}
 
-module.exports.config = {
-	name: "setname",
-	version: "1.0.1",
-	hasPermssion: 0,
-	credits: "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐",
-	description: "Nickname পরিবর্তন করুন",
-	commandCategory: "Box Chat",
-	usages: "[name] | reply [name] | @tag [name]",
-	cooldowns: 3
-};
+module.exports = {
+  config: {
+    name: "setname",
+    version: "3.0",
+    author: "NTKhang",
+    countDown: 5,
+    role: 0,
+    description: "Change nickname of all members in chat or members tagged by a format",
+    category: "box chat",
+    guide: {
+      en: "   {pn} <nick name>: change nickname of yourself"
+        + "\n   {pn} @tags <nick name>: change nickname of members tagged"
+        + "\n   {pn} all <nick name>: change nickname of all members in chat"
+        + "\n\nWith available shortcuts:"
+        + "\n   + {userName}: name of member"
+        + "\n   + {userID}: ID of member"
+        + "\n\n   Example: {pn} all {userName} 👑"
+    }
+  },
 
-module.exports.run = async function ({ api, event, args }) {
+  langs: {
+    en: {
+      error: "❌ An error has occurred. Please try again later.",
+      noName: "❌ Please provide a nickname to set.",
+      success: "✅ Nickname changed successfully!",
+      successMultiple: "✅ Nickname changed for {count} members successfully!"
+    }
+  },
 
-	// ⚠️ ক্রেডিট পরিবর্তন করলে কমান্ড কাজ করবে না
-	if (module.exports.config.credits !== CREDIT) {
-		return api.sendMessage("❌ ক্রেডিট বদলানো হয়েছে, কমান্ড বন্ধ।", event.threadID, event.messageID);
-	}
+  onStart: async function ({ args, message, event, api, usersData, getLang }) {
+    const mentions = Object.keys(event.mentions);
+    let uids = [];
+    let nickname = args.join(" ");
 
-	const { threadID, senderID, messageID, mentions, messageReply } = event;
+    if (args[0] === "all" || mentions.includes(event.threadID)) {
+      const threadInfo = await api.getThreadInfo(event.threadID);
+      uids = threadInfo.participantIDs;
+      nickname = args[0] === "all" ? args.slice(1).join(" ") : nickname.replace(event.mentions[event.threadID], "").trim();
+    } else if (mentions.length > 0) {
+      uids = mentions;
+      const allName = new RegExp(
+        Object.values(event.mentions)
+          .map(name => name.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&"))
+          .join("|"),
+        "g"
+      );
+      nickname = nickname.replace(allName, "").trim();
+    } else {
+      uids = [event.senderID];
+      nickname = nickname.trim();
+    }
 
-	try {
+    if (!nickname) {
+      return message.reply(getLang("noName"));
+    }
 
-		if (!args[0]) {
-			return api.sendMessage(
-				"⚠️ নাম দিন\n.setname Juwel\n.setname @user Boss\n\n✨ Powered By Juwel",
-				threadID,
-				messageID
-			);
-		}
+    try {
+      for (const uid of uids) {
+        const newNickname = await checkShortCut(nickname, uid, usersData);
+        await api.changeNickname(newNickname, event.threadID, uid);
+      }
+      
+      const successMsg = uids.length === 1 
+        ? getLang("success") 
+        : getLang("successMultiple").replace("{count}", uids.length);
+      
+      return message.reply(successMsg);
 
-		let targetUsers = [];
-		let newName = args.join(" ");
-
-		if (messageReply) {
-			targetUsers.push(messageReply.senderID);
-		}
-		else if (Object.keys(mentions).length > 0) {
-			targetUsers = Object.keys(mentions);
-			for (const uid of targetUsers) {
-				newName = newName.replace(mentions[uid], "");
-			}
-			newName = newName.trim();
-		}
-		else {
-			targetUsers.push(senderID);
-		}
-
-		if (!newName) {
-			return api.sendMessage("⚠️ সঠিক নাম দিন\n\n✨ Powered By Juwel", threadID, messageID);
-		}
-
-		if (Array.from(newName).length > 50) {
-			return api.sendMessage("⚠️ নাম সর্বোচ্চ 50 অক্ষর\n\n✨ Powered By Juwel", threadID, messageID);
-		}
-
-		let failed = 0;
-
-		for (const uid of targetUsers) {
-			try {
-				await api.changeNickname(newName, threadID, uid);
-			} catch (e) {
-				console.log("Nickname change failed for", uid, e.message);
-				failed++;
-			}
-		}
-
-		if (failed === targetUsers.length) {
-			return api.sendMessage("❌ নাম পরিবর্তন হয়নি\n\n✨ Powered By Juwel", threadID, messageID);
-		}
-
-		return api.sendMessage(
-			`✅ নাম সেট: ${newName}\n\n✨ Powered By Juwel`,
-			threadID,
-			messageID
-		);
-
-	} catch (e) {
-		console.log(e);
-		return api.sendMessage("❌ নাম পরিবর্তন হয়নি\n\n✨ Powered By Juwel", threadID, messageID);
-	}
+    } catch (e) {
+      console.error("Setname error:", e);
+      return message.reply(getLang("error"));
+    }
+  }
 };

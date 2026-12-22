@@ -1,485 +1,324 @@
-module.exports.config = {
-  name: "settings",
-  version: "2.0.0",
-  hasPermssion: 2,
-  credits: "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐",
-  description: "Bot settings panel",
-  commandCategory: "admin",
-  usages: "",
-  cooldowns: 10
-};
+module.exports = {
+ config: {
+ name: "settings",
+ version: "2.0.4",
+ author: "Chitron Bhattacharjee",
+ countDown: 5,
+ role: 2, // Only bot owner can use
+ shortDescription: {
+ vi: "Bảng điều khiển cài đặt bot",
+ en: "Bot configuration panel"
+ },
+ longDescription: {
+ vi: "Bảng điều khiển cài đặt và quản lý bot",
+ en: "Configuration and management panel for the bot"
+ },
+ category: "SYSTEM",
+ guide: {
+ vi: "Gửi lệnh để xem bảng điều khiển",
+ en: "Send command to view control panel"
+ }
+ },
 
-const fs = require("fs-extra");
-const path = require("path");
+ langs: {
+ vi: {
+ panelTitle: "🛠 | Bảng Điều Khiển Bot | 🛠",
+ settingsTitle: "=== Quản Lý Cài Đặt ===",
+ activityTitle: "=== Quản Lý Hoạt Động ===",
+ option1: "[1] Tiền tố lệnh",
+ option2: "[2] Tên bot",
+ option3: "[3] Danh sách admin",
+ option4: "[4] Ngôn ngữ",
+ option5: "[5] Tự động khởi động lại",
+ option6: "[6] Kiểm tra phiên bản",
+ option7: "[7] Danh sách người dùng bị cấm",
+ option8: "[8] Danh sách nhóm bị cấm",
+ option9: "[9] Gửi thông báo tới tất cả nhóm",
+ option10: "[10] Tìm UID theo tên",
+ option11: "[11] Tìm ID nhóm theo tên",
+ option12: "[12] Đổi biểu tượng nhóm",
+ option13: "[13] Đổi tên nhóm",
+ option14: "[14] Xem thông tin nhóm",
+ selectPrompt: "-> Để chọn, phản hồi tin nhắn này với số tương ứng <-",
+ autoRestart: "[⚜️] Bot sẽ tự động khởi động lại lúc 12:00 trưa",
+ currentVersion: "[⚜️] Phiên bản hiện tại: ",
+ bannedUsers: "[⚜️] Hiện có %1 người dùng bị cấm\n\n%2",
+ bannedThreads: "[⚜️] Hiện có %1 nhóm bị cấm\n\n%2",
+ announcementPrompt: "[⚜️] Phản hồi với nội dung bạn muốn gửi tới tất cả nhóm",
+ findUidPrompt: "[⚜️] Phản hồi với tên người dùng để tìm UID",
+ findThreadPrompt: "[⚜️] Phản hồi với tên nhóm để tìm ID",
+ emojiPrompt: "[⚜️] Phản hồi với biểu tượng bạn muốn đổi",
+ namePrompt: "[⚜️] Phản hồi với tên nhóm mới",
+ announcementSent: "[⚜️] Đã gửi thông báo tới: %1 nhóm\n\n[⚜️] Thất bại: %2 nhóm",
+ threadInfo: "✨ Tên: %1\n🤖 ID nhóm: %2\n👀 Chế độ phê duyệt: %3\n🧠 Biểu tượng: %4\n👉 Thông tin: %5 thành viên\n👦 Nam: %6 thành viên\n👩‍🦰 Nữ: %7 thành viên\nVới %8 quản trị viên\n🕵️‍♀️ Tổng số tin nhắn: %9\n",
+ noResult: "Không tìm thấy kết quả nào phù hợp"
+ },
+ en: {
+ panelTitle: "🛠 | Bot Configuration Panel | 🛠",
+ settingsTitle: "=== Settings Management ===",
+ activityTitle: "=== Activity Management ===",
+ option1: "[1] Prefix",
+ option2: "[2] Bot name",
+ option3: "[3] Admin list",
+ option4: "[4] Language",
+ option5: "[5] Auto-restart",
+ option6: "[6] Check updates",
+ option7: "[7] Banned users list",
+ option8: "[8] Banned groups list",
+ option9: "[9] Send announcement to all groups",
+ option10: "[10] Find UID by username",
+ option11: "[11] Find group ID by name",
+ option12: "[12] Change group emoji",
+ option13: "[13] Change group name",
+ option14: "[14] View group info",
+ selectPrompt: "-> To select, reply to this message with a number <-",
+ autoRestart: "[⚜️] Bot will auto-restart at 12:00 PM",
+ currentVersion: "[⚜️] Current bot version: ",
+ bannedUsers: "[⚜️] Currently %1 banned users\n\n%2",
+ bannedThreads: "[⚜️] Currently %1 banned groups\n\n%2",
+ announcementPrompt: "[⚜️] Reply with the message you want to send to all groups",
+ findUidPrompt: "[⚜️] Reply with the username to find UID",
+ findThreadPrompt: "[⚜️] Reply with the group name to find ID",
+ emojiPrompt: "[⚜️] Reply with the emoji to change",
+ namePrompt: "[⚜️] Reply with the new group name",
+ announcementSent: "[⚜️] Successfully sent to: %1 groups\n\n[⚜️] Failed: %2 groups",
+ threadInfo: "✨ Name: %1\n🤖 Group ID: %2\n👀 Approval: %3\n🧠 Emoji: %4\n👉 Info: %5 members\n👦 Male: %6 members\n👩‍🦰 Female: %7 members\nWith %8 admins\n🕵️‍♀️ Total messages: %9\n",
+ noResult: "There is no result with your input"
+ }
+ },
 
-const totalPath = path.join(__dirname, "cache", "totalChat.json");
-const dataPath = path.join(__dirname, "cache", "data.json");
-const _24hours = 86400000;
+ onStart: async function ({ api, event, message, args, threadsData, usersData, getLang }) {
+ if (!args[0]) {
+ const panelMessage = [
+ getLang("panelTitle"),
+ getLang("settingsTitle"),
+ getLang("option1"),
+ getLang("option2"),
+ getLang("option3"),
+ getLang("option4"),
+ getLang("option5"),
+ getLang("activityTitle"),
+ getLang("option6"),
+ getLang("option7"),
+ getLang("option8"),
+ getLang("option9"),
+ getLang("option10"),
+ getLang("option11"),
+ getLang("option12"),
+ getLang("option13"),
+ getLang("option14"),
+ getLang("selectPrompt")
+ ].join("\n");
 
-// ================== CONFIG ==================
-const TIMEZONE = "Asia/Dhaka";
-const CREDIT = "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐";
-const URLS = {
-  profile: (id) => `https://www.facebook.com/${id}`,
-  messenger: (id) => `https://m.me/${id}`
-};
-// ============================================
+ return message.reply(panelMessage, (err, info) => {
+ global.GoatBot.onReply.set(info.messageID, {
+ commandName: this.config.name,
+ author: event.senderID,
+ type: "choose"
+ });
+ });
+ }
+ },
 
-// 𝗔𝗕𝗖𝗗 (Math Sans Bold) font converter
-function bold(text) {
-  return String(text).replace(/[A-Za-z0-9]/g, (c) => {
-    const code = c.charCodeAt(0);
-    if (code >= 65 && code <= 90) return String.fromCodePoint(0x1d5d4 + code - 65);
-    if (code >= 97 && code <= 122) return String.fromCodePoint(0x1d5ee + code - 97);
-    if (code >= 48 && code <= 57) return String.fromCodePoint(0x1d7ec + code - 48);
-    return c;
-  });
-}
+ onReply: async function ({ api, event, message, Reply, args, threadsData, usersData, getLang }) {
+ const { type, author } = Reply;
+ if (author != event.senderID) return;
 
-// Frame builder
-function frame(title, lines) {
-  const body = lines.map((l) => `┃ ${l}`).join("\n");
-  return (
-    `╔═══════════════════╗\n` +
-    `   ✦ ${bold(title)} ✦\n` +
-    `╚═══════════════════╝\n` +
-    `${body}\n` +
-    `╔═══════════════════╗\n` +
-    `   ${CREDIT}\n` +
-    `╚═══════════════════╝`
-  );
-}
-
-// config.json এর ADMINBOT লিস্ট থেকে চেক করে (কোডে কোনো UID নেই)
-function isOwner(id) {
-  const admins = (global.config && global.config.ADMINBOT) || [];
-  return admins.map(String).includes(String(id));
-}
-
-function getPing(start) {
-  return `📌 ${bold("Ping")}: ${Date.now() - start}ms`;
-}
-
-module.exports.onLoad = function () {
-  fs.ensureDirSync(path.dirname(dataPath));
-  if (!fs.existsSync(dataPath)) {
-    fs.writeFileSync(dataPath, JSON.stringify({ adminbox: {} }, null, 4));
-  } else {
-    const data = JSON.parse(fs.readFileSync(dataPath));
-    if (!data.hasOwnProperty("adminbox")) data.adminbox = {};
-    fs.writeFileSync(dataPath, JSON.stringify(data, null, 4));
-  }
-};
-
-module.exports.run = async function ({ api, event }) {
-  const { threadID, messageID } = event;
-
-  const menu = frame("SETTINGS PANEL", [
-    `${bold("【 SYSTEM 】")}`,
-    `[1] ♻️ ${bold("Reboot BOT")}`,
-    `[2] ⚙️ ${bold("Reload Config")}`,
-    `[3] 🗂 ${bold("Update Box Data")}`,
-    `[4] 👤 ${bold("Update User Data")}`,
-    `[5] 🚪 ${bold("Logout Facebook")}`,
-    ``,
-    `${bold("【 GROUP CONTROL 】")}`,
-    `[6] 🔒 ${bold("Admin Only Mode")}`,
-    `[7] 🚫 ${bold("Block New Members")}`,
-    `[8] 🛡 ${bold("Anti-Robbery Mode")}`,
-    `[9] 🔁 ${bold("Antiout Mode")}`,
-    `[10] 🧹 ${bold("Kick Facebook Users")}`,
-    ``,
-    `${bold("【 INFORMATION 】")}`,
-    `[11] 🤖 ${bold("Bot Info")}`,
-    `[12] 📊 ${bold("Box Info")}`,
-    `[13] 👮 ${bold("Group Admins")}`,
-    `[14] 👑 ${bold("Bot Admins")}`,
-    `[15] 📋 ${bold("Group List")}`,
-    ``,
-    `👉 ${bold("Reply with a number to choose")}`
-  ]);
-
-  return api.sendMessage(menu, threadID, (error, info) => {
-    if (error) return;
-    global.client.handleReply.push({
-      name: this.config.name,
-      messageID: info.messageID,
-      author: event.senderID,
-      type: "choosee"
-    });
-  }, messageID);
-};
-
-module.exports.handleReply = async function ({ event, Users, Threads, api, handleReply }) {
-  const { threadID, messageID, senderID } = event;
-  if (handleReply.type !== "choosee") return;
-  if (handleReply.author && handleReply.author !== senderID) return;
-
-  const choice = String(event.body || "").trim();
-  const ownerOnly = ["1", "2", "3", "4", "5"];
-
-  if (ownerOnly.includes(choice) && !isOwner(senderID)) {
-    return api.sendMessage(
-      frame("ACCESS DENIED", [`⛔ ${bold("Only the bot owner can use this option")}`]),
-      threadID,
-      messageID
-    );
-  }
-
-  const needBotAdmin = async () => {
-    const info = await api.getThreadInfo(threadID);
-    return info.adminIDs.some((i) => i.id == api.getCurrentUserID());
-  };
-
-  switch (choice) {
-    // ---------- 1: Reboot ----------
-    case "1": {
-      return api.sendMessage(
-        frame("REBOOT", [`✅ ${bold("Restarted successfully")}`]),
-        threadID,
-        () => process.exit(1)
-      );
-    }
-
-    // ---------- 2: Reload config ----------
-    case "2": {
-      delete require.cache[require.resolve(global.client.configPath)];
-      global.config = require(global.client.configPath);
-      return api.sendMessage(
-        frame("CONFIG", [`✅ ${bold("config.json reloaded successfully")}`]),
-        threadID,
-        messageID
-      );
-    }
-
-    // ---------- 3: Update box data ----------
-    case "3": {
-      const inbox = await api.getThreadList(100, null, ["INBOX"]);
-      const list = [...inbox].filter((g) => g.isSubscribed && g.isGroup);
-      for (const groupInfo of list) {
-        const threadInfo = await api.getThreadInfo(groupInfo.threadID);
-        await Threads.setData(groupInfo.threadID, { threadInfo });
-        console.log(`Updated box data ID: ${groupInfo.threadID}`);
-      }
-      return api.sendMessage(
-        frame("BOX DATA", [`✅ ${bold("Updated")} ${list.length} ${bold("boxes")}`]),
-        threadID
-      );
-    }
-
-    // ---------- 4: Update user data ----------
-    case "4": {
-      const inbox = await api.getThreadList(100, null, ["INBOX"]);
-      const list = [...inbox].filter((g) => g.isSubscribed && g.isGroup);
-      let count = 0;
-      for (const groupInfo of list) {
-        const { participantIDs } =
-          (await Threads.getInfo(groupInfo.threadID)) ||
-          (await api.getThreadInfo(groupInfo.threadID));
-        for (const id of participantIDs) {
-          try {
-            const data = await api.getUserInfo(id);
-            await Users.setData(id, { name: data[id].name, data: {} });
-            count++;
-          } catch (e) {}
-        }
-      }
-      return api.sendMessage(
-        frame("USER DATA", [`✅ ${bold("Updated")} ${count} ${bold("users")}`]),
-        threadID
-      );
-    }
-
-    // ---------- 5: Logout ----------
-    case "5": {
-      api.sendMessage(
-        frame("LOGOUT", [`🚪 ${bold("Logging out of Facebook...")}`]),
-        threadID,
-        messageID
-      );
-      return api.logout();
-    }
-
-    // ---------- 6: Admin only mode ----------
-    case "6": {
-      const database = JSON.parse(fs.readFileSync(dataPath));
-      const { adminbox } = database;
-      let text;
-      if (adminbox[threadID] === true) {
-        adminbox[threadID] = false;
-        text = `🔓 ${bold("Admin-only mode OFF — everyone can use the bot")}`;
-      } else {
-        adminbox[threadID] = true;
-        text = `🔒 ${bold("Admin-only mode ON — only group admins can use the bot")}`;
-      }
-      fs.writeFileSync(dataPath, JSON.stringify(database, null, 4));
-      return api.sendMessage(frame("ADMIN MODE", [text]), threadID, messageID);
-    }
-
-    // ---------- 7: Block new members ----------
-    case "7": {
-      if (!(await needBotAdmin()))
-        return api.sendMessage(
-          frame("ERROR", [`❌ ${bold("Bot needs group admin permission")}`]),
-          threadID,
-          messageID
-        );
-      const data = (await Threads.getData(threadID)).data || {};
-      data.newMember = !data.newMember;
-      await Threads.setData(threadID, { data });
-      global.data.threadData.set(parseInt(threadID), data);
-      return api.sendMessage(
-        frame("NEW MEMBER", [
-          `${data.newMember ? "🚫" : "✅"} ${bold(
-            data.newMember ? "Blocking new members: ON" : "Blocking new members: OFF"
-          )}`
-        ]),
-        threadID,
-        messageID
-      );
-    }
-
-    // ---------- 8: Anti-robbery (guard) ----------
-    case "8": {
-      if (!(await needBotAdmin()))
-        return api.sendMessage(
-          frame("ERROR", [`❌ ${bold("Bot needs group admin permission")}`]),
-          threadID,
-          messageID
-        );
-      const data = (await Threads.getData(threadID)).data || {};
-      data.guard = !data.guard;
-      await Threads.setData(threadID, { data });
-      global.data.threadData.set(parseInt(threadID), data);
-      return api.sendMessage(
-        frame("ANTI-ROBBERY", [
-          `${data.guard ? "🛡" : "⚪"} ${bold(data.guard ? "Guard mode: ON" : "Guard mode: OFF")}`
-        ]),
-        threadID,
-        messageID
-      );
-    }
-
-    // ---------- 9: Antiout ----------
-    case "9": {
-      const data = (await Threads.getData(threadID)).data || {};
-      data.antiout = !data.antiout;
-      await Threads.setData(threadID, { data });
-      global.data.threadData.set(parseInt(threadID), data);
-      return api.sendMessage(
-        frame("ANTIOUT", [
-          `${data.antiout ? "🔁" : "⚪"} ${bold(data.antiout ? "Antiout: ON" : "Antiout: OFF")}`
-        ]),
-        threadID
-      );
-    }
-
-    // ---------- 10: Kick Facebook users ----------
-    case "10": {
-      const { userInfo, adminIDs } = await api.getThreadInfo(threadID);
-      const targets = userInfo.filter((u) => u.gender == undefined).map((u) => u.id);
-      const botIsAdmin = adminIDs.some((a) => a.id == api.getCurrentUserID());
-
-      if (targets.length === 0)
-        return api.sendMessage(
-          frame("FILTER", [`✅ ${bold("No 'Facebook users' found in this group")}`]),
-          threadID
-        );
-
-      await api.sendMessage(
-        frame("FILTER", [`🔎 ${bold("Found")} ${targets.length} ${bold("'Facebook users'")}`]),
-        threadID
-      );
-      if (!botIsAdmin)
-        return api.sendMessage(
-          frame("ERROR", [`❌ ${bold("Bot is not an admin, cannot filter")}`]),
-          threadID
-        );
-
-      let success = 0, fail = 0;
-      for (const id of targets) {
-        try {
-          await new Promise((r) => setTimeout(r, 1000));
-          await api.removeUserFromGroup(parseInt(id), threadID);
-          success++;
-        } catch (e) {
-          fail++;
-        }
-      }
-      const lines = [`✅ ${bold("Removed")}: ${success}`];
-      if (fail) lines.push(`❌ ${bold("Failed")}: ${fail}`);
-      return api.sendMessage(frame("FILTER RESULT", lines), threadID);
-    }
-
-    // ---------- 11: Bot info ----------
-    case "11": {
-      const moment = require("moment-timezone");
-      const start = Date.now();
-      const now = moment.tz(TIMEZONE);
-      const { commands } = global.client;
-      const threadSetting = (await Threads.getData(String(threadID))).data || {};
-      const prefix = threadSetting.hasOwnProperty("PREFIX") ? threadSetting.PREFIX : global.config.PREFIX;
-
-      const up = process.uptime();
-      const h = Math.floor(up / 3600);
-      const m = Math.floor((up % 3600) / 60);
-      const s = Math.floor(up % 60);
-
-      return api.sendMessage(
-        frame("BOT INFO", [
-          `⏰ ${bold("Time")}: ${now.format("HH:mm:ss — DD/MM/YYYY")}`,
-          `🤖 ${bold("Bot")}: ${global.config.BOTNAME}`,
-          `⏱ ${bold("Uptime")}: ${h}h ${m}m ${s}s`,
-          `━━━━━━━━━━━━━━`,
-          `👨‍👩‍👧‍👦 ${bold("Groups")}: ${global.data.allThreadID.length}`,
-          `👥 ${bold("Users")}: ${global.data.allUserID.length}`,
-          `👤 ${bold("Admins")}: ${global.config.ADMINBOT.length}`,
-          `📝 ${bold("Commands")}: ${commands.size}`,
-          `━━━━━━━━━━━━━━`,
-          `🌟 ${bold("System Prefix")}: ${global.config.PREFIX}`,
-          `🥀 ${bold("Box Prefix")}: ${prefix}`,
-          getPing(start)
-        ]),
-        threadID
-      );
-    }
-
-    // ---------- 12: Box info ----------
-    case "12": {
-      const moment = require("moment-timezone");
-      const request = require("request");
-      const timeNow = moment.tz(TIMEZONE).format("HH:mm:ss");
-
-      if (!fs.existsSync(totalPath)) fs.writeFileSync(totalPath, JSON.stringify({}));
-      const totalChat = JSON.parse(fs.readFileSync(totalPath));
-      const threadInfo = await api.getThreadInfo(threadID);
-      const timeByMS = Date.now();
-
-      const threadMem = threadInfo.participantIDs.length;
-      let nam = 0, nu = 0;
-      for (const z in threadInfo.userInfo) {
-        const g = threadInfo.userInfo[z].gender;
-        if (g == "MALE") nam++;
-        else if (g == "FEMALE") nu++;
-      }
-      const qtv = threadInfo.adminIDs.length;
-      const sl = threadInfo.messageCount;
-      const approval = threadInfo.approvalMode === true ? "ON" : threadInfo.approvalMode === false ? "OFF" : "N/A";
-
-      if (!totalChat[threadID]) {
-        totalChat[threadID] = { time: timeByMS, count: sl, ytd: 0 };
-        fs.writeFileSync(totalPath, JSON.stringify(totalChat, null, 2));
-      }
-
-      let mdtt = "No stats yet";
-      const preCount = totalChat[threadID].count || 0;
-      const ytd = totalChat[threadID].ytd || 0;
-      const hnay = ytd != 0 ? sl - preCount : "No stats yet";
-      const hqua = ytd != 0 ? ytd : "No stats yet";
-
-      if (timeByMS - totalChat[threadID].time > _24hours) {
-        if (timeByMS - totalChat[threadID].time > _24hours * 2) {
-          totalChat[threadID].count = sl;
-          totalChat[threadID].time = timeByMS - _24hours;
-          totalChat[threadID].ytd = sl - preCount;
-          fs.writeFileSync(totalPath, JSON.stringify(totalChat, null, 2));
-        }
-        const getHour = Math.ceil((timeByMS - totalChat[threadID].time - _24hours) / 3600000);
-        mdtt = ytd == 0 ? "100%" : ((hnay / ((hqua / 24) * getHour)) * 100).toFixed(0) + "%";
-      }
-
-      const body = frame("BOX INFO", [
-        `📛 ${bold("Name")}: ${threadInfo.threadName}`,
-        `🆔 ${bold("ID")}: ${threadInfo.threadID}`,
-        `🔗 ${bold("Link")}: https://m.me/${threadInfo.threadID}`,
-        `✅ ${bold("Approval")}: ${approval}`,
-        `😀 ${bold("Emoji")}: ${threadInfo.emoji || "—"}`,
-        `━━━━━━━━━━━━━━`,
-        `👥 ${bold("Members")}: ${threadMem}`,
-        `👨 ${bold("Male")}: ${nam}   👩 ${bold("Female")}: ${nu}`,
-        `🕵️ ${bold("Admins")}: ${qtv}`,
-        `💬 ${bold("Messages")}: ${sl}`,
-        `📈 ${bold("Activity")}: ${mdtt}`,
-        `🌟 ${bold("Yesterday")}: ${hqua}`,
-        `🌟 ${bold("Today")}: ${hnay}`,
-        `🕒 ${timeNow}`
-      ]);
-
-      const imgPath = path.join(__dirname, "cache", "box.png");
-      if (!threadInfo.imageSrc) return api.sendMessage(body, threadID);
-
-      return request(encodeURI(threadInfo.imageSrc))
-        .pipe(fs.createWriteStream(imgPath))
-        .on("close", () =>
-          api.sendMessage(
-            { body, attachment: fs.createReadStream(imgPath) },
-            threadID,
-            () => fs.unlinkSync(imgPath)
-          )
-        );
-    }
-
-    // ---------- 13: Group admins ----------
-    case "13": {
-      const threadInfo = await api.getThreadInfo(threadID);
-      const lines = [];
-      let i = 1;
-      for (const ad of threadInfo.adminIDs) {
-        const info = await api.getUserInfo(ad.id);
-        lines.push(`${i++}. ${info[ad.id].name}`);
-        lines.push(`   🔗 ${URLS.profile(ad.id)}`);
-      }
-      return api.sendMessage(
-        frame(`GROUP ADMINS (${threadInfo.adminIDs.length})`, lines),
-        threadID,
-        messageID
-      );
-    }
-
-    // ---------- 14: Bot admins ----------
-    case "14": {
-      const listAdmin = global.config.ADMINBOT || [];
-      const lines = [];
-      for (const id of listAdmin) {
-        if (!parseInt(id)) continue;
-        const name = (await Users.getData(id)).name;
-        lines.push(`👑 ${name}`);
-        lines.push(`   🔗 ${URLS.profile(id)}`);
-        lines.push(`   💬 ${URLS.messenger(id)}`);
-      }
-      return api.sendMessage(frame("BOT ADMINS", lines), threadID, messageID);
-    }
-
-    // ---------- 15: Group list ----------
-    case "15": {
-      const inbox = await api.getThreadList(300, null, ["INBOX"]);
-      const list = [...inbox].filter((g) => g.isSubscribed && g.isGroup);
-      const lines = [];
-      let i = 0;
-      for (const g of list) {
-        lines.push(`${++i}. ${g.name}`);
-        lines.push(`   🆔 ${g.threadID}`);
-        lines.push(`   🔗 https://m.me/${g.threadID}`);
-      }
-      return api.sendMessage(frame(`GROUP LIST (${list.length})`, lines), threadID);
-    }
-
-    default:
-      return;
-  }
-};
-
-module.exports.handleEvent = async ({ api, event }) => {
-  if (!fs.existsSync(totalPath)) fs.writeFileSync(totalPath, JSON.stringify({}));
-  const totalChat = JSON.parse(fs.readFileSync(totalPath));
-  if (!totalChat[event.threadID]) return;
-  if (Date.now() - totalChat[event.threadID].time > _24hours * 2) {
-    const sl = (await api.getThreadInfo(event.threadID)).messageCount;
-    totalChat[event.threadID] = {
-      time: Date.now() - _24hours,
-      count: sl,
-      ytd: sl - totalChat[event.threadID].count
-    };
-    fs.writeFileSync(totalPath, JSON.stringify(totalChat, null, 2));
-  }
+ switch (type) {
+ case "choose":
+ const choice = event.body;
+ switch (choice) {
+ case "1":
+ return message.reply(`Bot prefix: ${global.GoatBot.config.prefix}`);
+ case "2":
+ return message.reply(`Bot name: ${global.GoatBot.config.botName}`);
+ case "3": {
+ const admins = global.GoatBot.config.adminBot;
+ let adminList = [];
+ for (const adminID of admins) {
+ const name = await usersData.getName(adminID);
+ adminList.push(`${name} - ${adminID}`);
+ }
+ return message.reply(`[⚜️] Admin List [⚜️]\n\n${adminList.join("\n")}`);
+ }
+ case "4":
+ return message.reply(`Language: ${global.GoatBot.config.language}`);
+ case "5":
+ return message.reply(getLang("autoRestart"));
+ case "6":
+ return message.reply(getLang("currentVersion") + this.config.version);
+ case "7": {
+ const bannedUsers = global.GoatBot.bannedUsers;
+ let bannedList = [];
+ let count = 1;
+ for (const [id, reason] of bannedUsers) {
+ const name = await usersData.getName(id);
+ bannedList.push(`${count++}. ${name}\n[⚜️] UID: ${id}\nReason: ${reason}`);
+ }
+ return message.reply(getLang("bannedUsers", bannedUsers.size, bannedList.join("\n\n")));
+ }
+ case "8": {
+ const bannedThreads = global.GoatBot.bannedThreads;
+ let bannedList = [];
+ let count = 1;
+ for (const [id, reason] of bannedThreads) {
+ const threadInfo = await threadsData.get(id);
+ bannedList.push(`${count++}. ${threadInfo.threadName}\n[⚜️] TID: ${id}\nReason: ${reason}`);
+ }
+ return message.reply(getLang("bannedThreads", bannedThreads.size, bannedList.join("\n\n")));
+ }
+ case "9":
+ return message.reply(getLang("announcementPrompt"), (err, info) => {
+ global.GoatBot.onReply.set(info.messageID, {
+ commandName: this.config.name,
+ author: event.senderID,
+ type: "sendAnnouncement"
+ });
+ });
+ case "10":
+ return message.reply(getLang("findUidPrompt"), (err, info) => {
+ global.GoatBot.onReply.set(info.messageID, {
+ commandName: this.config.name,
+ author: event.senderID,
+ type: "findUid"
+ });
+ });
+ case "11":
+ return message.reply(getLang("findThreadPrompt"), (err, info) => {
+ global.GoatBot.onReply.set(info.messageID, {
+ commandName: this.config.name,
+ author: event.senderID,
+ type: "findThread"
+ });
+ });
+ case "12":
+ return message.reply(getLang("emojiPrompt"), (err, info) => {
+ global.GoatBot.onReply.set(info.messageID, {
+ commandName: this.config.name,
+ author: event.senderID,
+ type: "changeEmoji"
+ });
+ });
+ case "13":
+ return message.reply(getLang("namePrompt"), (err, info) => {
+ global.GoatBot.onReply.set(info.messageID, {
+ commandName: this.config.name,
+ author: event.senderID,
+ type: "changeName"
+ });
+ });
+ case "14": {
+ const threadInfo = await threadsData.get(event.threadID);
+ const participants = threadInfo.members.length;
+ let maleCount = 0;
+ let femaleCount = 0;
+ 
+ for (const member of threadInfo.members) {
+ const userInfo = await usersData.get(member.userID);
+ if (userInfo.gender === "MALE") maleCount++;
+ else if (userInfo.gender === "FEMALE") femaleCount++;
+ }
+ 
+ const approvalMode = threadInfo.approvalMode ? "on" : "off";
+ 
+ return message.reply(getLang("threadInfo", 
+ threadInfo.threadName,
+ event.threadID,
+ approvalMode,
+ threadInfo.emoji,
+ participants,
+ maleCount,
+ femaleCount,
+ threadInfo.adminIDs.length,
+ threadInfo.messageCount
+ ));
+ }
+ default:
+ return message.reply(getLang("noResult"));
+ }
+ break;
+ 
+ case "sendAnnouncement": {
+ const allThreads = await threadsData.getAll();
+ const senderName = await usersData.getName(event.senderID);
+ let successCount = 0;
+ let failedThreads = [];
+ 
+ for (const thread of allThreads) {
+ if (thread.threadID !== event.threadID) {
+ try {
+ await message.send(
+ `[⚜️] Announcement from admin ${senderName}\n\n${event.body}`,
+ thread.threadID
+ );
+ successCount++;
+ await new Promise(resolve => setTimeout(resolve, 500));
+ } catch (e) {
+ failedThreads.push(thread.threadID);
+ }
+ }
+ }
+ 
+ return message.reply(getLang("announcementSent", successCount, failedThreads.length));
+ }
+ 
+ case "findUid": {
+ try {
+ const name = event.body;
+ const users = await api.searchUsers(name);
+ let result = "";
+ for (const user of users) {
+ result += `Name: ${user.name}\nUID: ${user.userID}\n\n`;
+ }
+ return message.reply(result || getLang("noResult"));
+ } catch (e) {
+ return message.reply(getLang("noResult"));
+ }
+ }
+ 
+ case "findThread": {
+ try {
+ const name = event.body;
+ const allThreads = await threadsData.getAll();
+ let foundThreads = [];
+ 
+ for (const thread of allThreads) {
+ if (thread.threadName.toLowerCase().includes(name.toLowerCase())) {
+ foundThreads.push({
+ name: thread.threadName,
+ id: thread.threadID
+ });
+ }
+ }
+ 
+ if (foundThreads.length > 0) {
+ let result = foundThreads.map((t, i) => `${i + 1}. ${t.name} - ${t.id}`).join("\n");
+ return message.reply(result);
+ } else {
+ return message.reply(getLang("noResult"));
+ }
+ } catch (e) {
+ return message.reply(getLang("noResult"));
+ }
+ }
+ 
+ case "changeEmoji": {
+ try {
+ await api.changeThreadEmoji(event.body, event.threadID);
+ return message.reply(`[⚜️] Successfully changed emoji to: ${event.body}`);
+ } catch (e) {
+ return message.reply("[⚜️] An error occurred");
+ }
+ }
+ 
+ case "changeName": {
+ try {
+ await api.setTitle(event.body, event.threadID);
+ return message.reply(`[⚜️] Changed group name to ${event.body}`);
+ } catch (e) {
+ return message.reply("[⚜️] An error occurred");
+ }
+ }
+ }
+ }
 };

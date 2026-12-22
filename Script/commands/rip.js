@@ -1,109 +1,124 @@
-module.exports.config = {
-  name: "rip",
-  version: "1.0.3",
-  hasPermssion: 0, // 0 = সবাই চালাতে পারবে
-  credits: "乛 M𝆠፝֟R ཐི༏ཋྀ JU𝆠፝֟W𝆠፝֟ELꜛཐི༏ཋྀ࿐",
-  description: "scooby doo template memes",
-  commandCategory: "Picture",
-  usages: "[@mention]",
-  cooldowns: 5,
-  dependencies: {
-    "fs-extra": "",
-    "axios": "",
-    "canvas": ""
-  }
-};
+const axios = require("axios");
+const { loadImage, createCanvas } = require("canvas");
+const fs = require("fs-extra");
+const path = require("path");
 
-module.exports.run = async ({ event, api }) => {
-  const fs = global.nodemodule["fs-extra"];
-  const axios = global.nodemodule["axios"];
-  const canvas = global.nodemodule["canvas"];
+module.exports = {
+  config: {
+    name: "rip",
+    version: "3.6",
+    author: "xalman+sadik",
+    countDown: 5,
+    role: 0,
+    shortDescription: "RIP image with mention and sender avatars",
+    longDescription: "Edit image with sender and mentioned user profile pictures with no text on image.",
+    category: "FUN & SOCIAL",
+    guide: "{pn} @mention | reply | uid"
+  },
 
-  // ===== টেমপ্লেট লিস্ট: প্রতিবার এলোমেলোভাবে একটা বাছাই হবে =====
-  // ref = টেমপ্লেট ছবির মাপ, avatar = গোল লোগোর বাম-উপরের কোণ (x, y) আর ব্যাস (size)
-  const TEMPLATES = [
-    {
-      url: "https://i.imgur.com/MjSL6yI.jpeg",
-      // স্কালের ছবির গোল ফ্রেমের ভেতরে (লাল রিংয়ের ভেতরের কালো অংশ)
-      ref: { w: 1083, h: 1452 },
-      avatar: { x: 78, y: 1010, size: 300 }
+  onStart: async function ({ api, event, args }) {
+    let mentionID;
+    
+    if (event.type === "message_reply") {
+      mentionID = event.messageReply.senderID;
+    } else if (Object.keys(event.mentions).length > 0) {
+      mentionID = Object.keys(event.mentions)[0];
+    } else if (args.length > 0 && !isNaN(args[0])) {
+      mentionID = args[0];
+    } else {
+      return api.sendMessage("Please mention a user, reply to a message, or provide a UID.", event.threadID, event.messageID);
     }
-  ];
-  // =====================================================================
 
-  const tpl = TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)];
+    const senderID = event.senderID;
+    const bgUrl = "https://i.imgur.com/EgOL9Fo.jpeg";
 
-  const cacheDir = __dirname + "/cache";
-  const outputPath = cacheDir + "/rip_" + Date.now() + ".jpg";
-
-  try {
-    fs.ensureDirSync(cacheDir);
-
-    // মেনশন > রিপ্লাই করা মেসেজের ইউজার > নিজে
-    const targetUserId =
-      Object.keys(event.mentions || {})[0] ||
-      (event.type === "message_reply" && event.messageReply && event.messageReply.senderID) ||
-      event.senderID;
-
-    // টেমপ্লেট ছবি
-    const templateRes = await axios.get(tpl.url, {
-      responseType: "arraybuffer",
-      headers: { "User-Agent": "Mozilla/5.0" }
-    });
-    const templateImage = await canvas.loadImage(Buffer.from(templateRes.data));
-
-    // প্রোফাইল ছবি
-    let picData;
     try {
-      const picRes = await axios.get(
-        `https://graph.facebook.com/${targetUserId}/picture?width=512&height=512&access_token=6628568379%7Cc1e620fa708a1d5696fb991c1bde5662`,
-        { responseType: "arraybuffer", headers: { "User-Agent": "Mozilla/5.0" } }
-      );
-      picData = picRes.data;
-    } catch (e) {
-      // ব্যাকআপ: বটের নিজস্ব getUserInfo থেকে ছবি
-      const info = await new Promise((resolve, reject) =>
-        api.getUserInfo(targetUserId, (err, res) => (err ? reject(err) : resolve(res)))
-      );
-      const thumb = info[targetUserId] && info[targetUserId].thumbSrc;
-      const r2 = await axios.get(thumb, { responseType: "arraybuffer" });
-      picData = r2.data;
+      const bgRes = await axios.get(bgUrl, {
+        responseType: "arraybuffer",
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
+      });
+      const bgImage = await loadImage(Buffer.from(bgRes.data, "utf-8"));
+
+      let senderName = "Someone";
+      let mentionName = "Someone";
+      let senderAvatarUrl = `https://graph.facebook.com/${senderID}/picture?width=512&height=512`;
+      let mentionAvatarUrl = `https://graph.facebook.com/${mentionID}/picture?width=512&height=512`;
+
+      try {
+        const userInfo = await api.getUserInfo([senderID, mentionID]);
+        if (userInfo[senderID]) {
+          senderName = userInfo[senderID].name.split(" (")[0].split(" @")[0].trim();
+          if (userInfo[senderID].thumbSrc) senderAvatarUrl = userInfo[senderID].thumbSrc;
+        }
+        if (userInfo[mentionID]) {
+          mentionName = userInfo[mentionID].name.split(" (")[0].split(" @")[0].trim();
+          if (userInfo[mentionID].thumbSrc) mentionAvatarUrl = userInfo[mentionID].thumbSrc;
+        }
+      } catch (e) {
+        console.log("Error fetching user info:", e.message);
+      }
+
+      const getBuffer = async (url) => {
+        try {
+          const res = await axios.get(url, { responseType: "arraybuffer", headers: { "User-Agent": "Mozilla/5.0" } });
+          return Buffer.from(res.data, "utf-8");
+        } catch (err) {
+          const fallback = await axios.get(`https://graph.facebook.com/${senderID}/picture?width=512&height=512`, { responseType: "arraybuffer" });
+          return Buffer.from(fallback.data, "utf-8");
+        }
+      };
+
+      const [senderBuffer, mentionBuffer] = await Promise.all([
+        getBuffer(senderAvatarUrl),
+        getBuffer(mentionAvatarUrl)
+      ]);
+
+      const senderImage = await loadImage(senderBuffer);
+      const mentionImage = await loadImage(mentionBuffer);
+
+      const canvas = createCanvas(bgImage.width, bgImage.height);
+      const ctx = canvas.getContext("2d");
+
+      ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
+
+      const size = 90;
+      const senderX = 230;
+      const senderY = 180;
+      const mentionX = 80;
+      const mentionY = 160;
+
+      ctx.save();
+      ctx.translate(mentionX + size / 2, mentionY + size / 2);
+      ctx.rotate(-3 * Math.PI / 180); 
+      ctx.drawImage(mentionImage, -size / 2, -size / 2, size, size);
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(senderX + size / 2, senderY + size / 2, size / 2, 0, Math.PI * 2, true);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(senderImage, senderX, senderY, size, size);
+      ctx.restore();
+
+      const cacheFolder = path.join(__dirname, "cache");
+      fs.ensureDirSync(cacheFolder);
+      const imagePath = path.join(cacheFolder, `rip_${senderID}_${Date.now()}.png`);
+      
+      fs.writeFileSync(imagePath, canvas.toBuffer("image/png"));
+
+      const bodyMsg = `R.I.P ⚰️🕊️\nশোনা যাচ্ছে ${mentionName}-এর কবরের ওপর দাঁড়িয়ে ফুল দিয়ে শোক প্রকাশ করছেন স্বয়ং ${senderName}!\n\n"সবাই একদিন চলে যাবে, কিন্তু এই স্মৃতি থেকে যাবে!" 😢🥀`;
+
+      return api.sendMessage({
+        body: bodyMsg,
+        attachment: fs.createReadStream(imagePath)
+      }, event.threadID, () => {
+        if (fs.existsSync(imagePath)) fs.unlinkSync(imagePath);
+      }, event.messageID);
+
+    } catch (error) {
+      console.error("FULL ERROR LOG:", error);
+      return api.sendMessage(`System Error: ${error.message}`, event.threadID, event.messageID);
     }
-    const avatar = await canvas.loadImage(Buffer.from(picData));
-
-    const cv = canvas.createCanvas(templateImage.width, templateImage.height);
-    const ctx = cv.getContext("2d");
-    ctx.drawImage(templateImage, 0, 0);
-
-    // টেমপ্লেটের আসল মাপ অনুযায়ী স্কেল
-    const k = templateImage.width / tpl.ref.w;
-    const ax = tpl.avatar.x * k;
-    const ay = tpl.avatar.y * (templateImage.height / tpl.ref.h);
-    const as = tpl.avatar.size * k;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(ax + as / 2, ay + as / 2, as / 2, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(avatar, ax, ay, as, as);
-    ctx.restore();
-
-    fs.writeFileSync(outputPath, cv.toBuffer("image/jpeg"));
-
-    return api.sendMessage(
-      {
-        body: "তুই একটা বদল\nমাথায় গোবর-গু ছাড়া কিছু নাই🤣😹",
-        attachment: fs.createReadStream(outputPath)
-      },
-      event.threadID,
-      () => {
-        try { fs.unlinkSync(outputPath); } catch (e) {}
-      },
-      event.messageID
-    );
-  } catch (error) {
-    try { fs.unlinkSync(outputPath); } catch (e) {}
-    return api.sendMessage("Error: " + error.message, event.threadID, event.messageID);
   }
 };
